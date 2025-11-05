@@ -39,3 +39,6 @@ test_connection.py
 create_env.ps1
 env_template.txt
 
+# Cache files
+unsold_data_cache.csv
+
