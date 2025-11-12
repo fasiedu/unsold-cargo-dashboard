@@ -1,4 +1,39 @@
 import os
+import sys
+from io import StringIO
+
+# --- CHECK IF RUNNING WITH STREAMLIT ---
+# Streamlit apps must be run with 'streamlit run', not directly with Python
+# Check if we're running in bare mode (without streamlit run) BEFORE importing streamlit
+if __name__ == "__main__":
+    # Temporarily suppress stderr to hide Streamlit warnings during check
+    old_stderr = sys.stderr
+    sys.stderr = StringIO()
+    try:
+        # Try to get the script run context - this only exists when running with streamlit run
+        import streamlit as st
+        from streamlit.runtime.scriptrunner import get_script_run_ctx
+        ctx = get_script_run_ctx()
+        if ctx is None:
+            raise RuntimeError("No script run context")
+        # If we got here, we're running properly - restore stderr and continue
+        sys.stderr = old_stderr
+        del st  # Remove the temporary import
+    except (ImportError, RuntimeError, AttributeError):
+        # Restore stderr before showing error message
+        sys.stderr = old_stderr
+        # We're running in bare mode - show helpful message and exit
+        print("\n" + "="*70)
+        print("⚠️  ERROR: This Streamlit app must be run with 'streamlit run'")
+        print("="*70)
+        print("\nTo run this app, use the following command:")
+        print(f"\n    streamlit run {os.path.abspath(__file__)}\n")
+        print("Or from the project directory:")
+        print(f"\n    streamlit run unsold_dashboard.py\n")
+        print("="*70 + "\n")
+        sys.exit(1)
+
+# Now import the rest of the modules (only if we passed the check above)
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
@@ -6,6 +41,7 @@ from sqlalchemy import create_engine, text
 from dotenv import load_dotenv
 import streamlit as st
 import streamlit.components.v1 as components
+from auth import is_authentated, has_permission, login, get_user_email
 
 # --- LOAD ENV VARIABLES ---
 # Try Streamlit secrets first (for deployment), then .env file (for local)
@@ -59,6 +95,15 @@ def get_engine():
 # --- PAGE CONFIG ---
 st.set_page_config(page_title="Unsold Crude Cargoes (Stats)", layout="wide")
 
+# --- AUTHENTICATION ---
+if not is_authentated():
+    login()
+    st.stop()
+elif not has_permission("unsold:access"):
+    st.error("You don't have permission to access this application.")
+    st.info("Please contact your administrator to request access.")
+    st.stop()
+
 # Add CSS for better PDF printing
 st.markdown("""
 <style>
@@ -97,6 +142,11 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
+# --- USER INFO (if authenticated) ---
+user_email = get_user_email()
+if user_email:
+    st.sidebar.markdown(f"**Logged in as:** {user_email}")
+
 # --- FILTERS ---
 st.sidebar.header("⚙️ Filters")
 GRADE_OPTIONS = {
@@ -121,7 +171,7 @@ GRADE_OPTIONS = {
 selected_grade = st.sidebar.selectbox("Crude Grade", options=list(GRADE_OPTIONS.keys()),
                                       index=list(GRADE_OPTIONS.keys()).index("Nigeria Crude") if "Nigeria Crude" in GRADE_OPTIONS else 0)
 ancestor_id = GRADE_OPTIONS[selected_grade]
-date_start = st.sidebar.date_input("Date Loaded Start", pd.to_datetime("2024-01-01"))
+date_start = st.sidebar.date_input("Date Loaded Start", pd.to_datetime("2025-01-01"))
 date_end   = st.sidebar.date_input("Date Loaded End",   pd.to_datetime("2025-10-31"))
 snapshot_date = st.sidebar.date_input("Snapshot Date", pd.to_datetime("today"))
 
@@ -156,111 +206,134 @@ def load_data(ancestor_id, date_start, date_end):
         with engine.connect() as conn:
             query = text("""
                 WITH product_descendants AS (
-                  SELECT DISTINCT descendant_id AS product_id
-                  FROM product_graph_flatten
-                  WHERE ancestor_id = :ancestor_id
-                ),
-                valid_vessels AS (
-                  SELECT id AS vessel_id, name AS vessel_name
-                  FROM vessel
-                  WHERE dead_weight > 80000
-                ),
-                loaded_cargoes AS (
-                  SELECT
-                    pc.id AS load_portcall_id,
-                    pc.vessel_id,
-                    vv.vessel_name,
-                    CAST(pc.end_utc AS DATE) AS date_loaded,
-                    ROUND(pc.volume * 6.2898) AS volume_bbls,
-                    p.name AS grade,
-                    dis_pc.end_utc::date AS discharge_date
-                  FROM port_call pc
-                  JOIN cargo c ON c.port_call_id = pc.id
-                  JOIN product p ON p.id = c.product_id
-                  JOIN product_descendants pd ON p.id = pd.product_id
-                  JOIN valid_vessels vv ON pc.vessel_id = vv.vessel_id
-                  LEFT JOIN voyage v ON pc.voyage_id = v.id
-                  LEFT JOIN LATERAL (
-                      SELECT end_utc
-                      FROM port_call dis
-                      WHERE dis.voyage_id = v.id
-                        AND dis.volume < 0
-                      ORDER BY dis.end_utc DESC
-                      LIMIT 1
-                  ) dis_pc ON TRUE
-                  WHERE pc.volume > 0
-                    AND pc.cancelled = false
-                    AND CAST(pc.end_utc AS DATE) BETWEEN :date_loaded_start AND :date_loaded_end
-                ),
-                for_orders_flagged AS (
-                  SELECT
-                    lc.date_loaded,
-                    lc.vessel_name,
-                    lc.grade,
-                    lc.volume_bbls,
-                    lc.discharge_date,
-                    fop.date_reported AS for_orders_date,
-                    fop.destination_text AS for_orders_destination,
-                    fs.date_sold,
-                    fs.sold_destination,
-                    CASE 
-                      WHEN fs.date_sold IS NOT NULL THEN (fs.date_sold - fop.date_reported)
-                      ELSE (CURRENT_DATE - fop.date_reported)
-                    END AS days_to_sold
-                  FROM loaded_cargoes lc
-                  CROSS JOIN LATERAL (
-                    SELECT MIN(ps.received_time_utc::date) AS date_reported,
-                           MIN(ps.destination) AS destination_text
-                    FROM position_snapshot_v2 ps
-                    WHERE ps.vessel_id = lc.vessel_id
-                      AND ps.destination ~* '(for[ .-]*order|for[ .-]*orders|tbn|tbc|unfix|unsold|fix)'
-                      AND ps.received_time_utc::date BETWEEN lc.date_loaded + INTERVAL '1 day'
-                                                         AND COALESCE(lc.discharge_date, lc.date_loaded + INTERVAL '25 days')
-                  ) fop
-                  LEFT JOIN LATERAL (
-                    SELECT MIN(ps.received_time_utc::date) AS date_sold,
-                           MIN(ps.destination) AS sold_destination
-                    FROM position_snapshot_v2 ps
-                    WHERE ps.vessel_id = lc.vessel_id
-                      AND ps.received_time_utc::date > fop.date_reported
-                      AND ps.destination !~* '(for[ .-]*order|for[ .-]*orders|tbn|tbc|unfix|unsold|fix)'
-                  ) fs ON TRUE
-                  WHERE (
-                    (lc.discharge_date IS NULL OR lc.discharge_date > fop.date_reported)
-                    AND (
-                      (fs.date_sold IS NOT NULL AND (fs.date_sold - fop.date_reported) > 6)
-                      OR (fs.date_sold IS NULL AND (CURRENT_DATE - fop.date_reported) > 6)
-                    )
-                    -- Exclude cargoes where "for orders" destination contains a specific location (treat as sold)
-                    -- Exception: Keep China-related destinations
-                    AND NOT (
-                      fop.destination_text !~* 'china|chinese|qingdao|dalian|ningbo|tianjin|zhoushan|yantai|beihai|quanzhou|shenzhen|zhuhai|shantou|fangcheng|fangchenggang'
-                      AND (
-                        fop.destination_text ~* 'NLRTM.*FOR.*ORDER'
-                        OR fop.destination_text ~* 'LE HAVRE.*FOR.*ORDER'
-                        OR fop.destination_text ~* 'ROTTERDAM.*FOR.*ORDER'
-                        OR fop.destination_text ~* 'ANTWERP.*FOR.*ORDER'
-                        OR fop.destination_text ~* 'GENOA.*FOR.*ORDER'
-                        OR fop.destination_text ~* 'HOUSTON.*FOR.*ORDER'
-                        OR fop.destination_text ~* 'TEXAS.*FOR.*ORDER'
-                        OR fop.destination_text ~* 'CORPUS.*FOR.*ORDER'
-                        OR fop.destination_text ~* 'NEW ORLEANS.*FOR.*ORDER'
-                        OR fop.destination_text ~* 'GIBRALTAR.*FOR.*ORDER'
-                        OR fop.destination_text ~* 'FOS.*FOR.*ORDER'
-                        OR fop.destination_text ~* 'LAVERA.*FOR.*ORDER'
-                        OR fop.destination_text ~* 'MILFORD.*FOR.*ORDER'
-                        OR fop.destination_text ~* 'FELIXSTOWE.*FOR.*ORDER'
-                      )
-                    )
-                  )
-                )
-                SELECT *
-                FROM for_orders_flagged
-                WHERE (
-                  -- Filter out cargoes discharged before for_orders_date
-                  (discharge_date IS NULL OR discharge_date > for_orders_date)
-                )
-                ORDER BY date_loaded;
+    SELECT DISTINCT descendant_id AS product_id
+    FROM product_graph_flatten
+    WHERE ancestor_id = :ancestor_id
+),
+valid_vessels AS (
+    SELECT id AS vessel_id, name AS vessel_name
+    FROM vessel
+    WHERE dead_weight > 80000
+),
+loaded_cargoes AS (
+    SELECT
+        pc.id AS load_portcall_id,
+        pc.vessel_id,
+        vv.vessel_name,
+        CAST(pc.end_utc AS DATE) AS date_loaded,
+        ROUND(pc.volume * 6.2898) AS volume_bbls,
+        p.name AS grade,
+        dis_pc.end_utc::date AS discharge_date,
+        dis_pc.source_eta AS discharge_source_eta
+    FROM port_call pc
+    JOIN cargo c ON c.port_call_id = pc.id
+    JOIN product p ON p.id = c.product_id
+    JOIN product_descendants pd ON p.id = pd.product_id
+    JOIN valid_vessels vv ON pc.vessel_id = vv.vessel_id
+    LEFT JOIN voyage v ON pc.voyage_id = v.id
+    LEFT JOIN LATERAL (
+        SELECT end_utc, source_eta
+        FROM port_call dis
+        WHERE dis.voyage_id = v.id
+          AND dis.volume < 0
+        ORDER BY dis.end_utc DESC
+        LIMIT 1
+    ) dis_pc ON TRUE
+    WHERE pc.volume > 0
+      AND pc.cancelled = false
+      AND CAST(pc.end_utc AS DATE)
+          BETWEEN :date_loaded_start AND :date_loaded_end
+),
+for_orders_flagged AS (
+    SELECT
+        lc.date_loaded,
+        lc.vessel_name,
+        lc.grade,
+        lc.volume_bbls,
+        lc.discharge_date,
+        lc.discharge_source_eta,
+        fop.date_reported AS for_orders_date,
+        fop.destination_text AS for_orders_destination,
+        fs.date_sold,
+        fs.sold_destination,
+        CASE 
+            WHEN fs.date_sold IS NOT NULL THEN (fs.date_sold - fop.date_reported)
+            ELSE (CURRENT_DATE - fop.date_reported)
+        END AS days_to_sold
+    FROM loaded_cargoes lc
+    CROSS JOIN LATERAL (
+        SELECT 
+            MIN(ps.received_time_utc::date) AS date_reported,
+            MIN(ps.destination) AS destination_text
+        FROM position_snapshot_v2 ps
+        WHERE ps.vessel_id = lc.vessel_id
+          AND ps.destination ~* '(for[ .-]*order|for[ .-]*orders|tbn|tbc|unfix|unsold|fix)'
+          AND ps.received_time_utc::date BETWEEN lc.date_loaded + INTERVAL '3 days'
+                                             AND COALESCE(lc.discharge_date, lc.date_loaded + INTERVAL '25 days')
+    ) fop
+    LEFT JOIN LATERAL (
+        -- Check for "for orders" signals BEFORE loading
+        -- Get the destination text from the most recent "for orders" signal before loading
+        SELECT 
+            ps.destination AS destination_text_before
+        FROM position_snapshot_v2 ps
+        WHERE ps.vessel_id = lc.vessel_id
+          AND ps.destination ~* '(for[ .-]*order|for[ .-]*orders|tbn|tbc|unfix|unsold|fix)'
+          AND ps.received_time_utc::date < lc.date_loaded
+        ORDER BY ps.received_time_utc::date DESC
+        LIMIT 1
+    ) fop_before ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT 
+            MIN(ps.received_time_utc::date) AS date_sold,
+            MIN(ps.destination) AS sold_destination
+        FROM position_snapshot_v2 ps
+        WHERE ps.vessel_id = lc.vessel_id
+          AND ps.received_time_utc::date > fop.date_reported
+          AND ps.destination !~* '(for[ .-]*order|for[ .-]*orders|tbn|tbc|unfix|unsold|fix)'
+    ) fs ON TRUE
+    WHERE (
+        (lc.discharge_date IS NULL OR lc.discharge_date > fop.date_reported)
+        AND (
+            (fs.date_sold IS NOT NULL AND (fs.date_sold - fop.date_reported) > 6)
+            OR (fs.date_sold IS NULL AND (CURRENT_DATE - fop.date_reported) > 6)
+        )
+        -- Exclude cargoes where "for orders" destination is a known location (unless China-related)
+        AND NOT (
+            fop.destination_text !~* 'china|chinese|qingdao|dalian|ningbo|tianjin|zhoushan|yantai|beihai|quanzhou|shenzhen|zhuhai|shantou|fangcheng|fangchenggang'
+            AND (
+                fop.destination_text ~* 'NLRTM.*FOR.*ORDER'
+                OR fop.destination_text ~* 'LE HAVRE.*FOR.*ORDER'
+                OR fop.destination_text ~* 'ROTTERDAM.*FOR.*ORDER'
+                OR fop.destination_text ~* 'ANTWERP.*FOR.*ORDER'
+                OR fop.destination_text ~* 'GENOA.*FOR.*ORDER'
+                OR fop.destination_text ~* 'HOUSTON.*FOR.*ORDER'
+                OR fop.destination_text ~* 'TEXAS.*FOR.*ORDER'
+                OR fop.destination_text ~* 'CORPUS.*FOR.*ORDER'
+                OR fop.destination_text ~* 'NEW ORLEANS.*FOR.*ORDER'
+                OR fop.destination_text ~* 'GIBRALTAR.*FOR.*ORDER'
+                OR fop.destination_text ~* 'FOS.*FOR.*ORDER'
+                OR fop.destination_text ~* 'LAVERA.*FOR.*ORDER'
+                OR fop.destination_text ~* 'MILFORD.*FOR.*ORDER'
+                OR fop.destination_text ~* 'FELIXSTOWE.*FOR.*ORDER'
+            )
+        )
+        -- Exclude cases where the "for orders" signal after loading matches one before loading
+        AND (
+            fop_before.destination_text_before IS NULL 
+            OR fop.destination_text != fop_before.destination_text_before
+        )
+    )
+)
+SELECT *
+FROM for_orders_flagged
+WHERE (
+    -- Still unsold if no discharge or if discharge occurs after for_orders_date
+    (discharge_date IS NULL OR discharge_date > for_orders_date)
+    -- And exclude if discharge source_eta is anything but Forecast (means sold)
+    AND (discharge_source_eta IS NULL OR discharge_source_eta = 'Forecast')
+)
+ORDER BY date_loaded;
             """)
             df = pd.read_sql_query(query, conn, params={
                 "ancestor_id": ancestor_id,
