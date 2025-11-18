@@ -13,7 +13,7 @@ jobs:
 
       - name: Get manifest file that have changed
         id: changed-manifest-yaml
-        uses: tj-actions/changed-files@v42
+        uses: tj-actions/changed-files@v47
         with:
           files_yaml: |
             manifest:
