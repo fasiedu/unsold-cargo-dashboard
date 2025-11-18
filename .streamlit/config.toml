@@ -1,0 +1,22 @@
+# This is the development config, it is not copied into the docker image
+[client]
+showSidebarNavigation = false
+showErrorDetails = true
+toolbarMode = "developer"
+[server]
+port = 8501
+headless = false
+address = "localhost"
+enableStaticServing = true
+baseUrlPath = ""
+[browser]
+gatherUsageStats = false
+[logger]
+level = "info"
+messageFormat = "[%(asctime)s] %(message)s"
+
+[theme]
+primaryColor = "#FF4B4B"
+backgroundColor = "#0E1117"
+secondaryBackgroundColor = "#262730"
+textColor = "#FAFAFA"

@@ -1,0 +1,60 @@
+name: main-cd
+
+env:
+  PYTHON_VERSION: "3.12"
+  NAME_ENVIRONMENT_ARTIFACT: environment-artifact
+
+concurrency:
+  group: main-cd-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches:
+      - main
+    tags-ignore:
+      - "**"
+
+jobs:
+  run-tests:
+    uses: ./.github/workflows/sub-run-tests.yml
+    secrets: inherit
+
+  create-tag:
+    runs-on: ubuntu-22.04
+    outputs:
+      tag: ${{ steps.github-tag-action.outputs.new_tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: "0"
+      - id: github-tag-action
+        uses: anothrNick/github-tag-action@1.70.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WITH_V: true
+
+  build-push-images:
+    needs: [ create-tag ]
+    uses: ./.github/workflows/build-push-images.yml
+    secrets: inherit
+    permissions:
+      id-token: write # This is required to use OIDC with AWS
+      contents: read # This is required for actions/checkout
+      pull-requests: write
+    with:
+      tag: ${{needs.create-tag.outputs.tag}},latest
+      repo-prefix: stable
+      checkout-ref: ${{ github.sha }}
+
+  deploy-tag:
+    needs: [build-push-images, create-tag]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Kpler/github-actions/actions/common/gitops-deploy@v2.192.0
+        with:
+          version: ${{needs.create-tag.outputs.tag}}
+          target-environment: prod
+          kpler-bot-pat: ${{ secrets.KPLER_BOT_PAT }}
+          manifest-file: kpler.manifest.yaml

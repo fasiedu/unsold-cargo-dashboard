@@ -1,0 +1,5 @@
+[tool.commitizen]
+name = "cz_customize"
+
+[tool.commitizen.customize]
+schema_pattern = "(build|ci|docs|feat|fix|perf|refactor|style|test|chore|revert|bump)!?(\\(.+\\))?:(\\s[a-z].*)"

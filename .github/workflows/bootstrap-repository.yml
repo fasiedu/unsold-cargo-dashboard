@@ -1,0 +1,33 @@
+name: bootstrap-repository
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  bootstrap-repository:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get manifest file that have changed
+        id: changed-manifest-yaml
+        uses: tj-actions/changed-files@v42
+        with:
+          files_yaml: |
+            manifest:
+              - 'kpler.manifest.yaml'
+              - 'kpler.manifest.yml'
+
+      - name: Run step if manifest file(s) change
+        if: steps.changed-manifest-yaml.outputs.manifest_any_changed == 'true'
+        run: |
+          echo "One or more manifest file(s) has changed."
+          echo "List all the files that have changed: ${{ steps.changed-manifest-yaml.outputs.manifest_all_changed_files }}"
+
+      - name: Bootstrap repository
+        if: steps.changed-manifest-yaml.outputs.manifest_any_changed == 'true'
+        uses: Kpler/github-actions/actions/bootstrap/bootstrap-repository@v2.192.0
+        with:
+          kpler_bot_pat: ${{ secrets.KPLER_BOT_PAT }}

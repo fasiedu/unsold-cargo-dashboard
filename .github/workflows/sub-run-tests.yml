@@ -1,0 +1,31 @@
+name: run-tests
+
+env:
+  PYTHON_VERSION: "3.12"
+  NAME_ENVIRONMENT_ARTIFACT: environment-artifact
+
+on:
+  workflow_call:
+
+jobs:
+  run-tests:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # otherwise sonar doesn't know who to blame
+          fetch-depth: 0
+      - uses: Kpler/github-actions/actions/poetry/get-or-create-environment@v2.192.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          additional-dependency-groups: "dev"
+      - name: Run tests
+        run: |
+          poetry run pytest --cov-report=xml --cov=src tests/
+      # Common issue with Github Actions and SonarCloud coverage
+      # https://community.sonarsource.com/t/sonar-on-github-actions-with-python-coverage-source-issue/36057
+      - name: Run Sonar Scan
+        uses: Kpler/github-actions/actions/code_quality/run-sonar-scan@v2.192.0
+        with:
+          sonar-token: ${{ secrets.SONAR_TOKEN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}

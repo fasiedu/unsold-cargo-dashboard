@@ -1,0 +1,47 @@
+name: dev-ci
+
+env:
+  PYTHON_VERSION: "3.12"
+  POETRY_VERSION: 1.4.2
+
+concurrency:
+  group: dev-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+on: pull_request
+
+jobs:
+  run-tests:
+    uses: ./.github/workflows/sub-run-tests.yml
+    secrets: inherit
+
+  check-style-pre-commit:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          # Github create a fake merge commit when using on pull request and
+          # that messes up the branch linearity. We checkout the head ref to avoid it.
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: Kpler/github-actions/actions/poetry/get-or-create-environment@v2.192.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          poetry-version: ${{ env.POETRY_VERSION }}
+          additional-dependency-groups: "dev"
+      - uses: Kpler/github-actions/actions/poetry/check-style-pre-commit@v2.192.0
+        with:
+          main-branch: main
+          skipped-hooks: no-commit-to-branch
+
+  build-push-images:
+    uses: ./.github/workflows/build-push-images.yml
+    secrets: inherit
+    permissions:
+      id-token: write # This is required to use OIDC with AWS
+      contents: read # This is required for actions/checkout
+      pull-requests: write
+    with:
+      tag: pr${{ github.event.pull_request.number }},${{ github.sha }}
+      repo-prefix: dev
+      checkout-ref: ${{ github.sha }}

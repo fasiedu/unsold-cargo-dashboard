@@ -1,0 +1,23 @@
+[client]
+showSidebarNavigation = false
+showErrorDetails = false
+toolbarMode = "viewer"
+[server]
+port = 8080
+headless = true
+address = "0.0.0.0"
+enableStaticServing = true
+baseUrlPath = ""
+# File are not expected to change inside the docker image during execution
+fileWatcherType = "none"
+[browser]
+gatherUsageStats = false
+[logger]
+level = "info"
+messageFormat = "[%(asctime)s] %(message)s"
+
+[theme]
+primaryColor = "#FF4B4B"
+backgroundColor = "#0E1117"
+secondaryBackgroundColor = "#262730"
+textColor = "#FAFAFA"

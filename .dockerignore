@@ -1,0 +1,12 @@
+shell.nix
+sonar-project.properties
+tests
+mypy.ini
+docker/app/Dockerfile
+.cz.toml
+.dockerignore
+.flake8
+.github
+.gitignore
+.gitlint
+.pre-commit-config.yaml

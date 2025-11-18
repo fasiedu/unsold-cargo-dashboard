@@ -1,0 +1,26 @@
+serviceInfo:
+  # The name of the application that this service is part of
+  # See https://kpler.atlassian.net/wiki/spaces/KSD/pages/302874936/Kubernetes+Introduction+Concepts
+  # ex: maritimedata-bol-pipeline, inventories-api...
+  applicationName: unsold-cargo-dashboard
+  # The unique service name that identifies this service
+  # ex: inventories-api, stream-filter-import-bol...
+  serviceName: unsold-cargo-dashboard
+  # The Docker image repository name
+  # Only set it if the image repository is different from the serviceName
+  # If possible, use the same name as your GitHub repository for simplicity and consistency
+  # imageRepo:
+  # The team that owns this service
+  # ex: freight-analytics, onshore-asset-monitoring, market-maritime-data...
+  teamOwner: arbitrage 
+  # The type of workload to deploy
+  # ex: api, stream...
+  workloadType: api
+
+deploymentInfo:
+  # The GitOps repository that will be used to deploy your application (without the Kpler/ prefix)
+  # ex: maritimedata-gitops, emissions-gitops...
+  # If not set, your default crew GitOps repository will be used so only set it if you use
+  # a non-standard crew GitOps repository
+  # See https://kpler.atlassian.net/wiki/spaces/KSD/pages/302547267/List+of+GitOps+Repositories
+  # gitOpsRepository:

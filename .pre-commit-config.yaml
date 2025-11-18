@@ -1,0 +1,106 @@
+default_stages: [ pre-commit ]
+default_install_hook_types: [ pre-commit, pre-push, commit-msg]
+fail_fast: false
+
+default_language_version:
+  python: "python3.12"
+
+repos:
+  - repo: https://github.com/python-poetry/poetry
+    rev: 1.8.0
+    hooks:
+      - id: poetry-check
+        stages: [ pre-commit ]
+        args: [ --lock ]
+      - id: poetry-lock
+        stages: [ pre-commit ]
+        args: [ --no-update ]
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      # Disabled due to pre-commit/pre-commit-hooks#159
+      # -   id: check-docsgtring-first
+      - id: check-json
+      - id: check-merge-conflict
+        stages: [ commit ]
+      # Check merge conflict is not applied during rebase (no commit is done) so the issue can still be pushed
+      - id: check-merge-conflict
+        args:
+          - --assume-in-merge
+        stages: [ push ]
+      - id: check-yaml
+      - id: check-toml
+      - id: check-xml
+      - id: no-commit-to-branch
+        # Protect specific branches from direct checkins
+        args: [ --branch, main ]
+      - id: debug-statements
+      - id: end-of-file-fixer
+        # Override default [push, commit]
+        stages: [ commit ]
+      - id: trailing-whitespace
+        # Override default [push, commit]
+        stages: [ commit ]
+      - id: fix-encoding-pragma
+        args:
+          - --remove
+  - repo: https://github.com/ambv/black
+    rev: 24.4.2
+    hooks:
+      - id: black
+  - repo: https://github.com/asottile/pyupgrade
+    rev: v3.16.0
+    hooks:
+      - id: pyupgrade
+        args:
+          # We need percent format for sentry
+          - --keep-percent-format
+          - --keep-runtime-typing
+          - --py311-plus
+  - repo: https://github.com/timothycrosley/isort
+    # Note: for py3.7 use 5.11.x
+    rev: 5.13.2
+    hooks:
+      - id: isort
+  - repo: https://github.com/Lucas-C/pre-commit-hooks
+    rev: v1.5.5
+    hooks:
+      - id: forbid-crlf
+      - id: remove-crlf
+  - repo: https://github.com/Kpler/kp-pre-commit-hooks
+    rev: v0.25.0
+    hooks:
+      -   id: check-branch-linearity
+      -   id: check-branch-name
+      -   id: no-ephemeral-links
+  - repo: https://github.com/commitizen-tools/commitizen
+    rev: v3.29.0
+    hooks:
+      - id: commitizen
+        stages: [ commit-msg ]
+  - repo: https://github.com/jorisroovers/gitlint
+    rev: v0.19.1
+    hooks:
+      - id: gitlint
+  - repo: https://github.com/PyCQA/flake8
+    # flake8 has to be placed after hooks modifying the code
+    # (otherwise the reported line numbers would be inaccurate)
+    # Note: for py3.7 use 5.x.y
+    rev: 7.1.0
+    hooks:
+      - id: flake8
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    # mypy has to be placed after hooks modifying the code
+    # (otherwise the reported line numbers would be inaccurate)
+    rev: v1.10.1
+    hooks:
+      -   id: mypy
+          args: [--config-file, pyproject.toml]
+        # If you have file to exclude, you need to add them here as well as the toml file
+        # exclude: (?x)(^alembic/ | ^src/kpler/us_balances/legacy_scripts/)
+
+        # we don't want to manage dependency version independently of the pyproject file
+        # To avoid duplicating dependencies, we use the system language over the python one
+        # Caveat of this is that user must have installed his environment manually otherwise
+        # this will fail
+          language: system

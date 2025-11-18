@@ -1,0 +1,21 @@
+name: publish-ephemeral-deploy-links
+
+on: pull_request
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  publish-ephemeral-deploy-links:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Publish Ephemeral Deployment Links
+        uses: Kpler/github-actions/actions/deployment/publish-ephemeral-deploy-links@v2.192.0
+        with:
+          image-tag: pr${{ github.event.pull_request.number }}
+          kpler-bot-pat: ${{ secrets.KPLER_BOT_PAT }}
+          argocd-server-url: https://argocd-main.dev.galil.io/

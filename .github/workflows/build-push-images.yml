@@ -1,0 +1,33 @@
+name: "Build/push images"
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+
+      repo-prefix:
+        type: string
+        required: true
+        default: "dev"
+
+      checkout-ref:
+        type: string
+        required: false
+
+jobs:
+  build-push-image-ui:
+    uses: Kpler/github-actions/.github/workflows/shared-multi-arch-docker-build-push-to-ecr.yml@v2.192.0
+    secrets: inherit
+    permissions:
+      id-token: write # This is required to use OIDC with AWS
+      contents: read # This is required for actions/checkout
+      pull-requests: write # This is required to comment on PRs
+    with:
+      ref: ${{ inputs.checkout-ref }}
+      dockerfile: docker/app/Dockerfile
+      tag: ${{ inputs.tag }}
+      target: ui
+      manifest-file: kpler.manifest.yaml
+      target-image-environment: ${{ inputs.repo-prefix }}

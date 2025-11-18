@@ -1,0 +1,26 @@
+# do pre-commit autoupdate and open a PR if needed automatically
+name: update-pre-commit-hooks
+
+env:
+  PYTHON_VERSION: "3.12"
+
+on:
+  schedule:
+    # every Sunday at 00:00
+    - cron: "0 0 * * 0"
+  # on demand
+  workflow_dispatch:
+
+jobs:
+  auto-update:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install python and cache poetry
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: Kpler/github-actions/actions/code_quality/pre-commit-autoupdate@v2.192.0
+        with:
+          kpler_bot_pat: ${{ secrets.KPLER_BOT_PAT }}
+          skipped-hooks: "no-commit-to-branch"

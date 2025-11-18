@@ -1,0 +1,28 @@
+version: 2
+updates:
+  - package-ecosystem: "docker"
+    directory: "docker/app"
+    schedule:
+      interval: "daily"
+    ignore:
+      - dependency-name: "python"
+        versions: [">= 3.12"]
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      # Check for updates to GitHub Actions every week
+      interval: "weekly"
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore(dependabot)"
+    groups:
+      major:
+        update-types:
+          - "major"
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
