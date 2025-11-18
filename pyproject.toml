@@ -33,12 +33,12 @@ pydantic = "2.8.2"
 json_log_formatter = "1.0"
 poetry-dynamic-versioning = { extras = ["plugin"], version = "~1.4.0" }
 streamlit = "^1.38.0"
-pre-commit = "^3.8.0"
+pre-commit = "^4.4.0"
 
 [tool.poetry.group.dev.dependencies]
-pytest = "~8.3"
-pytest-cov = "~5.0"
-black = "^24.8.0"
+pytest = "~9.0"
+pytest-cov = "~7.0"
+black = "^25.11.0"
 mypy = "^1.11.2"
 
 [tool.poetry-dynamic-versioning]
