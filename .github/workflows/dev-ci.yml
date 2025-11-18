@@ -18,7 +18,7 @@ jobs:
   check-style-pre-commit:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
           # Github create a fake merge commit when using on pull request and
