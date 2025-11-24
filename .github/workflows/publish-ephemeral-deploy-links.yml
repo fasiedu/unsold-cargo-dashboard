@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Publish Ephemeral Deployment Links
         uses: Kpler/github-actions/actions/deployment/publish-ephemeral-deploy-links@v2.192.0
